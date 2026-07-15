@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>玩具數學啟蒙樂園</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 匯入可愛的圓體字型：M PLUS Rounded 1c (支援大量繁體中文，圓潤可愛) 以及 Varela Round (可愛的英數) -->
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&family=Varela+Round&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --woody-yellow: #fde047;
+            --woody-red: #dc2626;
+            --woody-blue: #1e3a8a;
+            --buzz-green: #4ade80;
+            --buzz-purple: #9333ea;
+        }
+        
+        body {
+            /* 套用可愛的圓體字 */
+            font-family: 'Varela Round', 'M PLUS Rounded 1c', 'Microsoft JhengHei', sans-serif;
+            background-color: #87CEEB; /* 安弟房間的天空藍 */
+            background-image: radial-gradient(circle, #ffffff 10%, transparent 11%), radial-gradient(circle, #ffffff 10%, transparent 11%);
+            background-size: 60px 60px;
+            background-position: 0 0, 30px 30px;
+            color: #333;
+            margin: 0;
+            padding: 0;
+            touch-action: pan-y; /* 允許垂直滾動，但在畫布上由 JS 控制 */
+        }
+
+        /* 玩具積木風格按鈕 */
+        .toy-btn {
+            border-radius: 16px;
+            border: 4px solid rgba(0,0,0,0.2);
+            box-shadow: 0 6px 0 rgba(0,0,0,0.2), 0 10px 10px rgba(0,0,0,0.1);
+            transition: all 0.1s;
+            font-weight: 700;
+        }
+        .toy-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 0px 0 rgba(0,0,0,0.2), 0 2px 2px rgba(0,0,0,0.1);
+        }
+
+        /* A4 畫布容器 (線上預覽用) */
+        .a4-wrapper {
+            width: 100%;
+            max-width: 210mm;
+            margin: 0 auto;
+            position: relative;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .a4-page {
+            width: 100%;
+            min-height: 297mm;
+            padding: 20mm 15mm;
+            background: white;
+            position: relative;
+            z-index: 10;
+        }
+        
+        /* 繪圖圖層 */
+        #drawCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 20;
+            /* 預設關閉穿透，讓畫筆可以畫。如果需要捲動，可以切換 class */
+            touch-action: none; 
+        }
+        .pen-disabled #drawCanvas {
+            pointer-events: none;
+        }
+
+        /* 描紅字體樣式 (淺灰虛線感) */
+        .tracing-text {
+            color: #e5e7eb;
+            text-shadow: 1px 1px 0 #9ca3af, -1px -1px 0 #9ca3af, 1px -1px 0 #9ca3af, -1px 1px 0 #9ca3af;
+            font-size: 4rem;
+            letter-spacing: 0.5rem;
+            font-weight: 900;
+        }
+
+        /* 列印專用樣式 */
+        @media print {
+            body { background: white; }
+            .no-print { display: none !important; }
+            .a4-wrapper { 
+                box-shadow: none; 
+                max-width: none; 
+                width: 210mm;
+            }
+            .a4-page { 
+                min-height: 297mm;
+                page-break-after: always; /* 強制分頁 */
+                padding: 10mm;
+            }
+            #drawCanvas {
+                display: none; /* 列印時隱藏線上畫布，保留底下的內容供實體描寫 */
+            }
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- 頂部導覽列 (胡迪風格) -->
+    <header class="no-print bg-yellow-400 border-b-8 border-red-500 p-4 sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <h1 class="text-3xl md:text-4xl font-black text-red-600 tracking-wider flex items-center gap-2" style="text-shadow: 2px 2px 0px white;">
+                <span>🤠</span> 玩具學習樂園 <span>🚀</span>
+            </h1>
+            <nav class="flex gap-2 md:gap-4 overflow-x-auto w-full md:w-auto pb-2 md:pb-0">
+                <button class="toy-btn bg-white text-blue-800 px-6 py-2 text-xl">首頁</button>
+                <button class="toy-btn bg-white text-blue-800 px-6 py-2 text-xl">語文</button>
+                <button class="toy-btn bg-blue-600 text-white px-6 py-2 text-xl border-blue-800">數學</button>
+                <button class="toy-btn bg-white text-blue-800 px-6 py-2 text-xl">英文</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-grow p-4 md:p-8 max-w-7xl mx-auto w-full flex flex-col md:flex-row gap-6">
+        
+        <!-- 左側：週次選擇器 (巴斯光年風格) -->
+        <aside class="no-print w-full md:w-64 flex-shrink-0 flex flex-col gap-3">
+            <div class="bg-green-400 p-4 rounded-2xl border-4 border-purple-600 shadow-lg">
+                <h2 class="text-2xl font-bold text-white mb-4 flex items-center gap-2" style="text-shadow: 1px 1px 0px #000;">
+                    <span>👨‍🚀</span> 任務進度 (K2)
+                </h2>
+                <div class="flex flex-col gap-2" id="weekSelector">
+                    <!-- 週次按鈕由 JS 動態生成 -->
+                </div>
+            </div>
+        </aside>
+
+        <!-- 右側：A4 練習區 -->
+        <section class="flex-grow flex flex-col items-center">
+            
+            <!-- 工具列 -->
+            <div class="no-print w-full max-w-2xl flex justify-between items-center bg-white p-3 rounded-2xl shadow-md mb-6 border-4 border-blue-400">
+                <div class="flex gap-3">
+                    <button id="togglePenBtn" class="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-xl font-bold transition flex items-center gap-2 shadow-sm">
+                        🖍️ 畫筆：開啟
+                    </button>
+                    <button onclick="clearCanvas()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-xl font-bold transition flex items-center gap-2 shadow-sm">
+                        🗑️ 清除畫布
+                    </button>
+                </div>
+                <button onclick="window.print()" class="bg-red-500 hover:bg-red-600 text-white px-6 py-2 rounded-xl font-bold text-lg transition flex items-center gap-2 shadow-sm animate-pulse border-2 border-red-700">
+                    🖨️ 列印 A4 練習
+                </button>
+            </div>
+
+            <!-- A4 畫布區 -->
+            <div class="a4-wrapper" id="a4Wrapper">
+                <!-- 畫布 -->
+                <canvas id="drawCanvas"></canvas>
+                <!-- 內容頁 (由 JS 填充) -->
+                <div id="contentPages"></div>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        // --- 數學八週練習內容資料 (2頁/週) ---
+        const weeksData = {
+            1: [
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-blue-700">第一週：認識 1, 2, 3 🤠</h2><p class="text-gray-500 mt-2">第一頁：小手描一描，數一數</p></div>
+                 <div class="space-y-8">
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-4">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">1 1 1</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">1 1 1</div>
+                        </div>
+                        <div class="w-5/12 flex justify-end text-6xl gap-2">👽</div>
+                    </div>
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-4">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">2 2 2</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">2 2 2</div>
+                        </div>
+                        <div class="w-5/12 flex justify-end text-6xl gap-2">👽👽</div>
+                    </div>
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-4">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">3 3 3</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">3 3 3</div>
+                        </div>
+                        <div class="w-5/12 flex justify-end text-6xl gap-2">👽👽👽</div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-blue-700">第一週：連連看與小加法 🚀</h2><p class="text-gray-500 mt-2">第二頁：把一樣多的連起來，並算算看</p></div>
+                 <div class="flex justify-between px-12 mb-12 relative h-48">
+                    <div class="flex flex-col justify-between h-full text-5xl">
+                        <div>🦖🦖</div><div>🦖</div><div>🦖🦖🦖</div>
+                    </div>
+                    <div class="flex flex-col justify-between h-full text-5xl font-bold text-blue-600">
+                        <div>3</div><div>2</div><div>1</div>
+                    </div>
+                 </div>
+                 <div class="bg-yellow-100 rounded-3xl p-6 border-4 border-yellow-400 space-y-6">
+                    <h3 class="text-xl font-bold text-red-600 mb-4">算算看 (3以內)</h3>
+                    <div class="flex items-center text-5xl gap-4">👽 <span class="text-black">+</span> 👽 <span class="text-black">=</span> <div class="w-16 h-16 border-4 border-dashed border-gray-400 rounded-lg"></div></div>
+                    <div class="flex items-center text-5xl gap-4">🦖🦖 <span class="text-black">-</span> 🦖 <span class="text-black">=</span> <div class="w-16 h-16 border-4 border-dashed border-gray-400 rounded-lg"></div></div>
+                 </div>`
+            ],
+            2: [
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-green-700">第二週：認識 4, 5 🚀</h2><p class="text-gray-500 mt-2">第一頁：小手描一描，數一數</p></div>
+                 <div class="space-y-12">
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-6">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">4 4 4</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">4 4 4</div>
+                        </div>
+                        <div class="w-5/12 flex justify-end text-6xl gap-2">🚀🚀🚀🚀</div>
+                    </div>
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-6">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">5 5 5</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">5 5 5</div>
+                        </div>
+                        <div class="w-5/12 flex justify-end text-5xl gap-2 flex-wrap">⭐⭐⭐⭐⭐</div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-green-700">第二週：數量配對與小加法 🤠</h2><p class="text-gray-500 mt-2">第二頁：數數看有幾個，寫上數字</p></div>
+                 <div class="flex justify-around mb-12">
+                    <div class="text-center bg-blue-50 p-4 rounded-xl border-4 border-blue-200">
+                        <div class="text-6xl mb-4 flex flex-wrap w-48 justify-center gap-2">🦖🦖🦖🦖</div>
+                        <div class="w-20 h-20 mx-auto border-4 border-dashed border-gray-400 bg-white rounded-xl flex items-center justify-center text-3xl text-transparent"></div>
+                    </div>
+                    <div class="text-center bg-purple-50 p-4 rounded-xl border-4 border-purple-200">
+                        <div class="text-6xl mb-4 flex flex-wrap w-48 justify-center gap-2">👽👽👽👽👽</div>
+                        <div class="w-20 h-20 mx-auto border-4 border-dashed border-gray-400 bg-white rounded-xl flex items-center justify-center text-3xl text-transparent"></div>
+                    </div>
+                 </div>
+                 <div class="bg-green-100 rounded-3xl p-6 border-4 border-green-500 space-y-6">
+                    <h3 class="text-xl font-bold text-purple-700 mb-4">算算看 (5以內)</h3>
+                    <div class="flex items-center text-5xl gap-4">⭐⭐ <span class="text-black">+</span> ⭐⭐⭐ <span class="text-black">=</span> <div class="w-16 h-16 border-4 border-dashed border-gray-400 rounded-lg"></div></div>
+                    <div class="flex items-center text-5xl gap-4">🚀🚀🚀🚀 <span class="text-black">-</span> 🚀 <span class="text-black">=</span> <div class="w-16 h-16 border-4 border-dashed border-gray-400 rounded-lg"></div></div>
+                 </div>`
+            ],
+            3: [
+                `<div class="text-center mb-6"><h2 class="text-3xl font-bold text-purple-700">第三週：形狀找一找 🎨</h2><p class="text-gray-500 mt-2">第一頁：描一描，並把一樣形狀的物品圈起來</p></div>
+                 <div class="flex flex-col gap-6 items-center w-full">
+                    <!-- 圓形 -->
+                    <div class="flex w-full items-center justify-between px-8 bg-red-50 p-4 rounded-2xl border-4 border-red-200">
+                        <div class="flex items-center gap-4">
+                            <div class="w-20 h-20 rounded-full border-8 border-dashed border-red-400 bg-white"></div>
+                            <div class="text-3xl font-bold text-red-500">圓形</div>
+                        </div>
+                        <div class="text-6xl flex gap-6">
+                            <div class="p-2 border-4 border-transparent rounded-xl">🍩</div> 
+                            <div class="p-2 border-4 border-transparent rounded-xl">🍉</div> 
+                            <div class="p-2 border-4 border-transparent rounded-xl">🎁</div>
+                        </div>
+                    </div>
+                    <!-- 三角形 -->
+                    <div class="flex w-full items-center justify-between px-8 bg-green-50 p-4 rounded-2xl border-4 border-green-200">
+                        <div class="flex items-center gap-4">
+                            <div class="w-0 h-0 border-l-[40px] border-l-transparent border-r-[40px] border-r-transparent border-b-[70px] border-b-green-400 opacity-50 relative"><div class="absolute -left-[35px] top-[5px] w-0 h-0 border-l-[35px] border-l-transparent border-r-[35px] border-r-transparent border-b-[60px] border-b-white"></div></div>
+                            <div class="text-3xl font-bold text-green-500">三角形</div>
+                        </div>
+                        <div class="text-6xl flex gap-6">
+                            <div class="p-2 border-4 border-transparent rounded-xl">⚽</div> 
+                            <div class="p-2 border-4 border-transparent rounded-xl">🍕</div> 
+                            <div class="p-2 border-4 border-transparent rounded-xl">📺</div>
+                        </div>
+                    </div>
+                    <!-- 正方形 -->
+                    <div class="flex w-full items-center justify-between px-8 bg-blue-50 p-4 rounded-2xl border-4 border-blue-200">
+                        <div class="flex items-center gap-4">
+                            <div class="w-20 h-20 border-8 border-dashed border-blue-400 bg-white"></div>
+                            <div class="text-3xl font-bold text-blue-500">正方形</div>
+                        </div>
+                        <div class="text-6xl flex gap-6">
+                            <div class="p-2 border-4 border-transparent rounded-xl">🎁</div> 
+                            <div class="p-2 border-4 border-transparent rounded-xl">🎈</div> 
+                            <div class="p-2 border-4 border-transparent rounded-xl">🌲</div>
+                        </div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-purple-700">第三週：形狀派對 (二) ⭐</h2><p class="text-gray-500 mt-2">第二頁：進階形狀認識與著色</p></div>
+                 <div class="flex flex-col gap-12 items-center mb-12">
+                    <div class="flex w-full items-center justify-around px-8">
+                        <div class="w-48 h-24 border-8 border-dashed border-orange-300"></div>
+                        <div class="text-4xl font-bold text-orange-500">長方形</div>
+                    </div>
+                    <div class="flex w-full items-center justify-around px-8">
+                        <div class="text-9xl text-yellow-200" style="-webkit-text-stroke: 4px #fbbf24;">⭐</div>
+                        <div class="text-4xl font-bold text-yellow-500">星星</div>
+                    </div>
+                 </div>
+                 <div class="bg-gray-100 p-6 rounded-2xl border-4 border-gray-300 text-center">
+                    <p class="text-2xl font-bold mb-4">請把上面所有的形狀塗上你喜歡的顏色！🖍️</p>
+                 </div>`
+            ],
+            4: [
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-orange-600">第四週：比大小與長短 📏</h2><p class="text-gray-500 mt-2">第一頁：請圈出比較「大」和比較「長」的</p></div>
+                 <div class="space-y-12">
+                    <div class="bg-blue-50 p-6 rounded-2xl border-4 border-blue-200">
+                        <h3 class="text-2xl font-bold text-blue-700 mb-6 text-center">誰比較大？請圈起來</h3>
+                        <div class="flex justify-around items-end">
+                            <div class="text-8xl">🦖</div>
+                            <div class="text-4xl">🦖</div>
+                        </div>
+                    </div>
+                    <div class="bg-yellow-50 p-6 rounded-2xl border-4 border-yellow-200">
+                        <h3 class="text-2xl font-bold text-yellow-700 mb-6 text-center">誰比較長？請圈起來</h3>
+                        <div class="flex flex-col gap-6 pl-10">
+                            <div class="flex items-center text-4xl">🐶<div class="h-4 w-48 bg-orange-400 rounded-full mx-1"></div>🐾</div>
+                            <div class="flex items-center text-4xl">🐶<div class="h-4 w-20 bg-orange-400 rounded-full mx-1"></div>🐾</div>
+                        </div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-orange-600">第四週：空間捉迷藏 📦</h2><p class="text-gray-500 mt-2">第二頁：認識高矮與上下內外</p></div>
+                 <div class="space-y-12">
+                    <div class="bg-pink-50 p-6 rounded-2xl border-4 border-pink-200">
+                        <h3 class="text-2xl font-bold text-pink-700 mb-4 text-center">誰疊得比較高？請打勾 ✓</h3>
+                        <div class="flex justify-around items-end h-40">
+                            <div class="flex flex-col"><div class="w-12 h-12 bg-red-400 border-2 border-black"></div><div class="w-12 h-12 bg-blue-400 border-2 border-black"></div></div>
+                            <div class="flex flex-col"><div class="w-12 h-12 bg-green-400 border-2 border-black"></div><div class="w-12 h-12 bg-yellow-400 border-2 border-black"></div><div class="w-12 h-12 bg-purple-400 border-2 border-black"></div><div class="w-12 h-12 bg-pink-400 border-2 border-black"></div></div>
+                        </div>
+                    </div>
+                    <div class="bg-green-50 p-6 rounded-2xl border-4 border-green-200 relative">
+                        <h3 class="text-2xl font-bold text-green-700 mb-8 text-center">請把在箱子「外面」的玩具圈起來</h3>
+                        <div class="flex justify-center items-center gap-12 text-6xl">
+                            <div>🐷</div>
+                            <div class="w-32 h-24 border-b-8 border-l-8 border-r-8 border-amber-800 bg-amber-100 flex justify-center items-end pb-2 relative">
+                                <div class="absolute -top-6 text-6xl z-10">👽</div>
+                            </div>
+                            <div>🥔</div>
+                        </div>
+                    </div>
+                 </div>`
+            ],
+            5: [
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-blue-700">第五週：挑戰 6, 7, 8 🌟</h2><p class="text-gray-500 mt-2">第一頁：小手描一描，越寫越漂亮</p></div>
+                 <div class="space-y-6">
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-3">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">6 6 6</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">6 6 6</div>
+                        </div>
+                        <div class="w-5/12 flex flex-col items-end text-4xl gap-1">
+                            <div>🥔🥔🥔</div><div>🥔🥔🥔</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-3">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">7 7 7</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">7 7 7</div>
+                        </div>
+                        <div class="w-5/12 flex flex-col items-end text-4xl gap-1">
+                            <div>🐷🐷🐷🐷</div><div>🐷🐷🐷</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-3">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">8 8 8</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">8 8 8</div>
+                        </div>
+                        <div class="w-5/12 flex flex-col items-end text-4xl gap-1">
+                            <div>🐴🐴🐴🐴</div><div>🐴🐴🐴🐴</div>
+                        </div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-blue-700">第五週：進階加減法 (8以內) ➕</h2><p class="text-gray-500 mt-2">第二頁：數一數，算算看</p></div>
+                 <div class="bg-blue-100 rounded-3xl p-8 border-4 border-blue-400 space-y-8">
+                    <div class="flex items-center text-4xl gap-4">
+                        <div class="flex flex-wrap w-32">🥔🥔🥔🥔</div> 
+                        <span class="text-black font-bold">+</span> 
+                        <div class="flex flex-wrap w-24">🥔🥔🥔</div> 
+                        <span class="text-black font-bold">=</span> 
+                        <div class="w-16 h-16 border-4 border-dashed border-gray-400 bg-white rounded-lg"></div>
+                    </div>
+                    <hr class="border-blue-300 border-2">
+                    <div class="flex items-center text-4xl gap-4">
+                        <div class="flex flex-wrap w-40">🐴🐴🐴🐴🐴🐴</div> 
+                        <span class="text-black font-bold">-</span> 
+                        <div class="flex flex-wrap w-16">🐴🐴</div> 
+                        <span class="text-black font-bold">=</span> 
+                        <div class="w-16 h-16 border-4 border-dashed border-gray-400 bg-white rounded-lg"></div>
+                    </div>
+                 </div>`
+            ],
+            6: [
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-red-600">第六週：認識 9, 10, 0 🚀</h2><p class="text-gray-500 mt-2">第一頁：小手描一描，認識零</p></div>
+                 <div class="space-y-6">
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-3">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">9 9 9</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">9 9 9</div>
+                        </div>
+                        <div class="w-5/12 flex flex-col items-end text-4xl gap-1">
+                            <div>🚀🚀🚀🚀🚀</div><div>🚀🚀🚀🚀</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between px-8">
+                        <div class="w-7/12 flex flex-col gap-3">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 1.5rem;">10 10 10</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 1.5rem;">10 10 10</div>
+                        </div>
+                        <div class="w-5/12 flex flex-col items-end text-4xl gap-1">
+                            <div>⭐⭐⭐⭐⭐</div><div>⭐⭐⭐⭐⭐</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between px-8 bg-gray-50 p-4 rounded-xl border-2 border-gray-200 mt-2">
+                        <div class="w-7/12 flex flex-col gap-3">
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">0 0 0</div>
+                            <div class="tracing-text text-left leading-none" style="font-size: 3.5rem; letter-spacing: 2rem;">0 0 0</div>
+                        </div>
+                        <div class="w-5/12 flex justify-end text-2xl text-gray-500 font-bold items-center">
+                            (什麼都沒有)
+                        </div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-red-600">第六週：進階加減法 (9以內) ➖</h2><p class="text-gray-500 mt-2">第二頁：數一數，算算看</p></div>
+                 <div class="bg-red-50 rounded-3xl p-8 border-4 border-red-300 space-y-8">
+                    <div class="flex items-center justify-between text-4xl gap-2">
+                        <div class="flex flex-col gap-1">
+                            <div class="flex gap-1">🚀🚀🚀🚀🚀</div>
+                        </div> 
+                        <span class="text-black font-bold">+</span> 
+                        <div class="flex flex-col gap-1">
+                            <div class="flex gap-1">🚀🚀🚀🚀</div>
+                        </div> 
+                        <span class="text-black font-bold">=</span> 
+                        <div class="w-16 h-16 border-4 border-dashed border-gray-400 bg-white rounded-lg shadow-inner"></div>
+                    </div>
+                    <hr class="border-red-200 border-2">
+                    <div class="flex items-center justify-between text-4xl gap-2">
+                        <div class="flex flex-col gap-1">
+                            <div class="flex gap-1">⭐⭐⭐⭐⭐</div>
+                            <div class="flex gap-1">⭐⭐⭐⭐</div>
+                        </div> 
+                        <span class="text-black font-bold">-</span> 
+                        <div class="flex flex-col gap-1">
+                            <div class="flex gap-1">⭐⭐</div>
+                        </div> 
+                        <span class="text-black font-bold">=</span> 
+                        <div class="w-16 h-16 border-4 border-dashed border-gray-400 bg-white rounded-lg shadow-inner"></div>
+                    </div>
+                 </div>`
+            ],
+            7: [
+                `<div class="text-center mb-4"><h2 class="text-3xl font-bold text-green-600">第七週：找規律 (Pattern) 🧩</h2><p class="text-gray-500 mt-2">第一頁：請畫出下一個是什麼？(AB 規律)</p></div>
+                 <div class="flex flex-col gap-3">
+                    <div class="bg-blue-50 p-4 rounded-xl border-4 border-blue-200 flex items-center justify-between">
+                        <div class="text-5xl flex gap-3">🤠 🚀 🤠 🚀 🤠</div>
+                        <div class="w-20 h-20 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                    </div>
+                    <div class="bg-pink-50 p-4 rounded-xl border-4 border-pink-200 flex items-center justify-between">
+                        <div class="text-5xl flex gap-3">🌸 🍃 🌸 🍃 🌸</div>
+                        <div class="w-20 h-20 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                    </div>
+                    <div class="bg-yellow-50 p-4 rounded-xl border-4 border-yellow-200 flex items-center justify-between">
+                        <div class="text-5xl flex gap-3">🚗 🚁 🚗 🚁 🚗</div>
+                        <div class="w-20 h-20 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                    </div>
+                    <div class="bg-green-50 p-4 rounded-xl border-4 border-green-200 flex items-center justify-between">
+                        <div class="text-5xl flex gap-3">🐶 🐱 🐶 🐱 🐶</div>
+                        <div class="w-20 h-20 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                    </div>
+                    <div class="bg-red-50 p-4 rounded-xl border-4 border-red-200 flex items-center justify-between">
+                        <div class="text-5xl flex gap-3">🍎 🍌 🍎 🍌 🍎</div>
+                        <div class="w-20 h-20 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                    </div>
+                    <div class="bg-purple-50 p-4 rounded-xl border-4 border-purple-200 flex items-center justify-between">
+                        <div class="text-5xl flex gap-3">⭐ 🟦 ⭐ 🟦 ⭐</div>
+                        <div class="w-20 h-20 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-green-600">第七週：進階找規律 🧠</h2><p class="text-gray-500 mt-2">第二頁：請畫出下一個是什麼？(ABC 規律)</p></div>
+                 <div class="space-y-12">
+                    <div class="bg-purple-50 p-6 rounded-2xl border-4 border-purple-200 flex flex-col gap-6">
+                        <div class="text-6xl flex gap-2">👽 🦖 🐷 &nbsp;&nbsp; 👽 🦖 🐷</div>
+                        <div class="flex justify-end gap-4 mt-4">
+                            <div class="text-4xl font-bold text-gray-500 flex items-center">下一個是？</div>
+                            <div class="w-24 h-24 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                        </div>
+                    </div>
+                    <div class="bg-yellow-50 p-6 rounded-2xl border-4 border-yellow-200 flex flex-col gap-6">
+                        <div class="text-6xl flex gap-2">🔴 🔵 🟡 &nbsp;&nbsp; 🔴 🔵 🟡</div>
+                        <div class="flex justify-end gap-4 mt-4">
+                            <div class="text-4xl font-bold text-gray-500 flex items-center">下一個是？</div>
+                            <div class="w-24 h-24 border-4 border-dashed border-gray-400 bg-white rounded-xl shadow-inner"></div>
+                        </div>
+                    </div>
+                 </div>`
+            ],
+            8: [
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-yellow-600">第八週：大複習 🏆</h2><p class="text-gray-500 mt-2">第一頁：大家來點數 1~10</p></div>
+                 <div class="bg-white p-6 rounded-3xl border-4 border-dashed border-gray-400 relative">
+                    <h3 class="text-xl font-bold text-center mb-6">數數看，這裡總共有幾個玩具？請寫在框框裡。</h3>
+                    <div class="flex flex-wrap justify-center gap-6 text-6xl mb-8">
+                        🤠 🚀 👽 🦖 🐷 🥔 🐴 🐶 🌸 ⭐
+                    </div>
+                    <div class="flex justify-center items-center gap-4">
+                        <span class="text-3xl font-bold">總共有</span>
+                        <div class="w-20 h-20 border-4 border-black bg-white rounded-xl text-center leading-[4.5rem] text-4xl shadow-inner"></div>
+                        <span class="text-3xl font-bold">個</span>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-yellow-600">第八週：隨機挑戰 🚂</h2><p class="text-gray-500 mt-2">第二頁：數字火車與數量配對</p></div>
+                 <div class="space-y-10">
+                    <!-- 數字火車 -->
+                    <div class="bg-blue-50 p-6 rounded-2xl border-4 border-blue-200">
+                        <h3 class="text-xl font-bold text-blue-700 mb-4 text-center">火車上不見的數字是多少？請寫下來</h3>
+                        <div class="flex justify-center items-center gap-2 overflow-x-auto">
+                            <div class="text-4xl mr-2">🚂</div>
+                            <div class="w-12 h-12 border-2 border-black bg-white flex items-center justify-center text-2xl font-bold rounded-md">1</div>
+                            <div class="w-12 h-12 border-2 border-black bg-white flex items-center justify-center text-2xl font-bold rounded-md">2</div>
+                            <div class="w-12 h-12 border-4 border-dashed border-red-500 bg-white flex items-center justify-center text-2xl font-bold rounded-md shadow-inner text-transparent">3</div>
+                            <div class="w-12 h-12 border-2 border-black bg-white flex items-center justify-center text-2xl font-bold rounded-md">4</div>
+                            <div class="w-12 h-12 border-4 border-dashed border-red-500 bg-white flex items-center justify-center text-2xl font-bold rounded-md shadow-inner text-transparent">5</div>
+                            <div class="w-12 h-12 border-2 border-black bg-white flex items-center justify-center text-2xl font-bold rounded-md">6</div>
+                            <div class="w-12 h-12 border-2 border-black bg-white flex items-center justify-center text-2xl font-bold rounded-md">7</div>
+                            <div class="w-12 h-12 border-4 border-dashed border-red-500 bg-white flex items-center justify-center text-2xl font-bold rounded-md shadow-inner text-transparent">8</div>
+                            <div class="w-12 h-12 border-2 border-black bg-white flex items-center justify-center text-2xl font-bold rounded-md">9</div>
+                            <div class="w-12 h-12 border-2 border-black bg-white flex items-center justify-center text-2xl font-bold rounded-md">10</div>
+                        </div>
+                    </div>
+                    <!-- 數量大配對 -->
+                    <div class="bg-pink-50 p-6 rounded-2xl border-4 border-pink-200">
+                        <h3 class="text-xl font-bold text-pink-700 mb-6 text-center">把一樣多的連起來</h3>
+                        <div class="flex justify-between items-center px-8 relative">
+                            <!-- 左側圖案 -->
+                            <div class="flex flex-col gap-6 text-4xl">
+                                <div class="flex gap-1 h-12 items-center">🌸🌸🌸🌸</div>
+                                <!-- 星星分兩排，避免遮擋右側數字 -->
+                                <div class="flex flex-col gap-1 h-16 justify-center">
+                                    <div class="flex gap-1">⭐⭐⭐⭐</div>
+                                    <div class="flex gap-1">⭐⭐⭐</div>
+                                </div>
+                                <div class="flex gap-1 h-12 items-center">👽👽👽👽👽</div>
+                            </div>
+                            <!-- 右側數字 -->
+                            <div class="flex flex-col gap-8 text-5xl font-black text-gray-700">
+                                <div class="h-12 flex items-center">7</div>
+                                <div class="h-16 flex items-center">5</div>
+                                <div class="h-12 flex items-center">4</div>
+                            </div>
+                        </div>
+                    </div>
+                 </div>`,
+                `<div class="text-center mb-8"><h2 class="text-3xl font-bold text-yellow-600">第八週：K2 榮譽獎章 🎖️</h2><p class="text-gray-500 mt-2">第三頁：恭喜完成！請幫獎章著色</p></div>
+                 <div class="flex flex-col items-center justify-center h-[60%]">
+                    <div class="relative w-64 h-64">
+                        <!-- 獎章外框 -->
+                        <div class="absolute inset-0 rounded-full border-[12px] border-dashed border-gray-300 bg-white z-10 flex items-center justify-center">
+                            <div class="text-center">
+                                <div class="text-4xl mb-2">⭐</div>
+                                <div class="font-bold text-2xl text-gray-400">K2 達人</div>
+                            </div>
+                        </div>
+                        <!-- 緞帶 -->
+                        <div class="absolute -bottom-16 left-1/2 transform -translate-x-1/2 w-48 h-24 flex justify-between z-0">
+                            <div class="w-16 h-32 bg-gray-200 border-4 border-gray-300 transform rotate-[20deg] origin-top-right"></div>
+                            <div class="w-16 h-32 bg-gray-200 border-4 border-gray-300 transform -rotate-[20deg] origin-top-left"></div>
+                        </div>
+                    </div>
+                    <div class="mt-28 text-center w-full">
+                        <p class="text-2xl font-bold text-gray-600 bg-white inline-block px-6 py-2 border-b-4 border-dashed border-gray-400 shadow-sm rounded-lg">名字：_________________</p>
+                    </div>
+                 </div>`
+            ]
+        };
+
+        let currentWeek = 1;
+
+        function initSidebar() {
+            const selector = document.getElementById('weekSelector');
+            for(let i=1; i<=8; i++) {
+                const btn = document.createElement('button');
+                btn.className = `toy-btn w-full text-left px-4 py-3 text-lg transition-colors duration-200 ${i === currentWeek ? 'bg-yellow-400 text-red-700 border-red-500 shadow-inner' : 'bg-white text-green-800 border-green-600 hover:bg-green-100'}`;
+                btn.innerHTML = `第 ${i} 週練習`;
+                btn.onclick = () => selectWeek(i);
+                selector.appendChild(btn);
+            }
+        }
+
+        function selectWeek(week) {
+            currentWeek = week;
+            // 更新按鈕樣式
+            const buttons = document.getElementById('weekSelector').children;
+            for(let i=0; i<8; i++) {
+                if(i+1 === week) {
+                    buttons[i].className = 'toy-btn w-full text-left px-4 py-3 text-lg transition-colors duration-200 bg-yellow-400 text-red-700 border-red-500 shadow-inner';
+                } else {
+                    buttons[i].className = 'toy-btn w-full text-left px-4 py-3 text-lg transition-colors duration-200 bg-white text-green-800 border-green-600 hover:bg-green-100';
+                }
+            }
+            renderA4Pages();
+            clearCanvas(); // 切換週次時清空畫布
+            // 延遲更新畫布尺寸，確保 DOM 渲染完畢
+            setTimeout(resizeCanvas, 100);
+        }
+
+        function renderA4Pages() {
+            const container = document.getElementById('contentPages');
+            container.innerHTML = '';
+            
+            const pages = weeksData[currentWeek];
+            pages.forEach((pageContent, index) => {
+                const pageDiv = document.createElement('div');
+                pageDiv.className = 'a4-page flex flex-col';
+                // 頁碼標籤
+                const pageNum = document.createElement('div');
+                pageNum.className = 'absolute bottom-4 right-8 text-gray-400 font-bold text-xl';
+                pageNum.innerText = `P. ${index + 1}`;
+                
+                pageDiv.innerHTML = pageContent;
+                pageDiv.appendChild(pageNum);
+                container.appendChild(pageDiv);
+            });
+        }
+
+        const canvas = document.getElementById('drawCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('a4Wrapper');
+        const togglePenBtn = document.getElementById('togglePenBtn');
+        
+        let isDrawing = false;
+        let penEnabled = true;
+
+        // 畫布隨內容高度動態調整
+        function resizeCanvas() {
+            canvas.width = wrapper.offsetWidth;
+            canvas.height = wrapper.offsetHeight;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = '#ef4444'; // 紅色畫筆
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // 切換畫筆狀態 (允許滾動 vs 允許繪圖)
+        togglePenBtn.addEventListener('click', () => {
+            penEnabled = !penEnabled;
+            if(penEnabled) {
+                wrapper.classList.remove('pen-disabled');
+                togglePenBtn.innerHTML = '🖍️ 畫筆：開啟';
+                togglePenBtn.className = 'bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-xl font-bold transition flex items-center gap-2 shadow-sm';
+            } else {
+                wrapper.classList.add('pen-disabled');
+                togglePenBtn.innerHTML = '🤚 畫筆：關閉 (可滑動)';
+                togglePenBtn.className = 'bg-gray-400 hover:bg-gray-500 text-white px-4 py-2 rounded-xl font-bold transition flex items-center gap-2 shadow-sm';
+            }
+        });
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // 取得精準座標
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            let x, y;
+            if (e.touches) {
+                x = e.touches[0].clientX - rect.left;
+                y = e.touches[0].clientY - rect.top;
+            } else {
+                x = e.clientX - rect.left;
+                y = e.clientY - rect.top;
+            }
+            return { x, y };
+        }
+
+        function startPosition(e) {
+            if(!penEnabled) return;
+            isDrawing = true;
+            const pos = getPos(e);
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+            draw(e);
+        }
+
+        function endPosition() {
+            if(!penEnabled) return;
+            isDrawing = false;
+            ctx.beginPath();
+        }
+
+        function draw(e) {
+            if (!isDrawing || !penEnabled) return;
+            // 防止在畫布上滑動時觸發網頁滾動
+            if(e.cancelable) { e.preventDefault(); } 
+            
+            const pos = getPos(e);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+        }
+
+        // 滑鼠事件
+        canvas.addEventListener('mousedown', startPosition);
+        canvas.addEventListener('mouseup', endPosition);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseleave', endPosition);
+
+        // 觸控事件
+        canvas.addEventListener('touchstart', startPosition, {passive: false});
+        canvas.addEventListener('touchend', endPosition);
+        canvas.addEventListener('touchmove', draw, {passive: false});
+
+        // 初始化
+        window.onload = () => {
+            initSidebar();
+            selectWeek(1);
+        };
+
+    </script>
+</body>
+</html>
